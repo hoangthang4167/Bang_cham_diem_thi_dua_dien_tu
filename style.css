@@ -2166,10 +2166,32 @@ body {
     font-size: 13px !important
 }
 
+.manager-row input[readonly] {
+    background: #f8fbf9;
+    border-color: #e4ede7;
+    color: #2f4b39;
+    cursor: default
+}
+
+.manager-row.is-editing {
+    background: #ffffff;
+    border-color: #88bfa1
+}
+
+.manager-row.is-editing input {
+    background: #fff;
+    border-color: #167a52
+}
+
 .manager-row .btn {
     flex: none;
     padding: 8px 11px;
     min-height: 39px
+}
+
+.manager-row .btn:disabled {
+    opacity: .45;
+    cursor: not-allowed
 }
 
 .manager-row.manager-inactive {

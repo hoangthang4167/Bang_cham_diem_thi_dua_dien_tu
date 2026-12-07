@@ -650,6 +650,24 @@ async function handleApi(req, res, url) {
         });
         return jsonResponse(res, 200, result);
     }
+    if (method === 'DELETE' && pathname === '/api/units') {
+        const id = Number(url.searchParams.get('id'));
+        if (!Number.isInteger(id) || id <= 0) throw httpError(400, 'Mã đơn vị không hợp lệ.');
+        const result = await mutate(next => {
+            const index = next.units.findIndex(item => item.id === id);
+            if (index < 0) throw httpError(404, 'Không tìm thấy đơn vị.');
+            if (next.units.length <= 1) throw httpError(400, 'Phải giữ lại ít nhất một đơn vị.');
+            const [removed] = next.units.splice(index, 1);
+            const beforeScores = next.scores.length;
+            next.scores = next.scores.filter(item => item.unit_id !== id);
+            return {
+                deleted: true,
+                unit: removed,
+                removed_scores: beforeScores - next.scores.length
+            };
+        });
+        return jsonResponse(res, 200, result);
+    }
     if (method === 'POST' && pathname === '/api/criteria') {
         const body = await readJson(req);
         const label = textField(body.label, 'Tên mục tiêu', 80, { required: true });

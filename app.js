@@ -773,7 +773,8 @@ async function exportWord() {
     }
 }
 function renderUnitManager() {
-    $('unitManager').innerHTML = state.units.map(u => `<div class="manager-row" data-unit-id="${u.id}"><span class="manager-index">#${u.id}</span><input data-unit-name="${u.id}" maxlength="100" value="${escapeHtml(u.name)}" aria-label="Phiên hiệu đơn vị ${u.id}"><button class="btn btn-outline" type="button" data-save-unit="${u.id}">Lưu phiên hiệu</button></div>`).join('');
+    const canDelete = state.units.length > 1;
+    $('unitManager').innerHTML = state.units.map(u => `<div class="manager-row" data-unit-id="${u.id}"><span class="manager-index">#${u.id}</span><input data-unit-name="${u.id}" data-original-name="${escapeHtml(u.name)}" maxlength="100" value="${escapeHtml(u.name)}" readonly aria-label="Phiên hiệu đơn vị ${u.id}"><button class="btn btn-outline" type="button" data-edit-unit="${u.id}">Sửa</button><button class="btn btn-primary" type="button" data-save-unit="${u.id}" disabled>Lưu</button><button class="btn btn-danger-outline" type="button" data-delete-unit="${u.id}" ${canDelete ? '' : 'disabled'}>Xóa</button></div>`).join('');
 }
 function renderCriteriaManager() {
     $('criteriaManager').innerHTML = state.criteria.map(c => `<div class="manager-row ${c.active ? '' : 'manager-inactive'}" data-code="${escapeHtml(c.code)}"><span class="manager-index">${escapeHtml(c.code)}</span><input data-label-code="${escapeHtml(c.code)}" maxlength="80" value="${escapeHtml(c.label)}" aria-label="Tên mục tiêu ${escapeHtml(c.code)}"><button class="btn btn-outline" type="button" data-save-criterion="${escapeHtml(c.code)}">Đổi tên</button><button class="btn ${c.active ? 'btn-danger-outline' : 'btn-outline'}" type="button" data-toggle-criterion="${escapeHtml(c.code)}">${c.active ? 'Ẩn MT' : 'Bật MT'}</button></div>`).join('');
@@ -853,18 +854,68 @@ async function refreshConfig() {
     await refresh();
     renderSettings();
 }
+function toggleEditUnitFromUI(id, forceEditing) {
+    const row = document.querySelector(`[data-unit-id="${id}"]`);
+    const input = document.querySelector(`[data-unit-name="${id}"]`);
+    const editBtn = document.querySelector(`[data-edit-unit="${id}"]`);
+    const saveBtn = document.querySelector(`[data-save-unit="${id}"]`);
+    if (!row || !input || !editBtn || !saveBtn)
+        return;
+    const nextEditing = typeof forceEditing === 'boolean' ? forceEditing : input.readOnly;
+    if (nextEditing) {
+        row.classList.add('is-editing');
+        input.readOnly = false;
+        saveBtn.disabled = false;
+        editBtn.textContent = 'Hủy';
+        input.focus();
+        input.select();
+    } else {
+        input.value = input.dataset.originalName || input.value;
+        row.classList.remove('is-editing');
+        input.readOnly = true;
+        saveBtn.disabled = true;
+        editBtn.textContent = 'Sửa';
+    }
+}
 async function renameUnitFromUI(id) {
     const input = document.querySelector(`[data-unit-name="${id}"]`);
+    const name = input?.value.trim() || '';
+    if (!name) {
+        msg('Phiên hiệu đơn vị không được để trống.', 'error');
+        input?.focus();
+        return;
+    }
     try {
         let r = await api('/api/units/update', {
             method: 'POST',
             body: {
                 id,
-                name: input.value.trim()
+                name
             }
         });
         await refreshConfig();
-        msg('Đã đổi phiên hiệu thành ' + r.name + '. Lịch sử điểm vẫn giữ nguyên.');
+        msg('Đã lưu phiên hiệu thành ' + r.name + '. Lịch sử điểm vẫn giữ nguyên.');
+    } catch (e) {
+        msg(e.message, 'error');
+    }
+}
+async function deleteUnitFromUI(id) {
+    if (state.units.length <= 1) {
+        msg('Phải giữ lại ít nhất một đơn vị.', 'error');
+        return;
+    }
+    const unit = state.units.find(item => item.id === id);
+    if (!unit)
+        return;
+    if (!confirm(`Xóa đơn vị "${unit.name}"? Các điểm thi đua đã chấm của đơn vị này (nếu có) cũng sẽ bị xóa.`))
+        return;
+    try {
+        const result = await api('/api/units?id=' + encodeURIComponent(id), {
+            method: 'DELETE'
+        });
+        await refreshConfig();
+        const extra = result.removed_scores > 0 ? ` (đã xóa ${result.removed_scores} bản ghi điểm liên quan)` : '';
+        msg(`Đã xóa đơn vị ${unit.name}${extra}.`);
     } catch (e) {
         msg(e.message, 'error');
     }
@@ -1059,11 +1110,38 @@ function setupEvents() {
     $('addCriterion').addEventListener('click', addCriterion);
     $('editReportBtn').addEventListener('click', () => setView('settings'));
     $('unitManager').addEventListener('click', e => {
-        const b = e.target.closest('[data-save-unit]');
-        if (b)
-            renameUnitFromUI(Number(b.dataset.saveUnit));
-    }
-    );
+        const editBtn = e.target.closest('[data-edit-unit]');
+        if (editBtn) {
+            toggleEditUnitFromUI(Number(editBtn.dataset.editUnit));
+            return;
+        }
+        const saveBtn = e.target.closest('[data-save-unit]');
+        if (saveBtn) {
+            renameUnitFromUI(Number(saveBtn.dataset.saveUnit));
+            return;
+        }
+        const deleteBtn = e.target.closest('[data-delete-unit]');
+        if (deleteBtn)
+            deleteUnitFromUI(Number(deleteBtn.dataset.deleteUnit));
+    });
+    $('unitManager').addEventListener('dblclick', e => {
+        const input = e.target.closest('input[data-unit-name]');
+        if (input && input.readOnly)
+            toggleEditUnitFromUI(Number(input.dataset.unitName), true);
+    });
+    $('unitManager').addEventListener('keydown', e => {
+        const input = e.target.closest('input[data-unit-name]');
+        if (!input || input.readOnly)
+            return;
+        const id = Number(input.dataset.unitName);
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            renameUnitFromUI(id);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            toggleEditUnitFromUI(id, false);
+        }
+    });
     $('criteriaManager').addEventListener('click', e => {
         const b = e.target.closest('[data-save-criterion],[data-toggle-criterion]');
         if (!b)
