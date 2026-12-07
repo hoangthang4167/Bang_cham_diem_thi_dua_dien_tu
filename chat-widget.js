@@ -1,8 +1,7 @@
 'use strict';
 /*
  * Biểu tượng chat nổi – Hỏi đáp tài liệu PDF.
- * Nhúng giao diện chatbot PDF (Next.js, cổng 3000) vào khung chat thu nhỏ ở góc phải dưới,
- * thay cho việc mở cửa sổ mới từ thanh điều hướng.
+ * Nhúng giao diện chatbot PDF (Next.js, cổng 3000) vào khung chat thu nhỏ ở góc phải dưới.
  *
  * Nếu đổi cổng của chatbot, chỉ cần sửa CONFIG bên dưới.
  */
@@ -15,8 +14,6 @@
         pingTimeoutMs: 2500,
         retryMs: 5000
     };
-    // Bản desktop (Electron): ứng dụng tự quản lý dịch vụ chat và báo trạng thái qua cầu nối này.
-    // Trên trình duyệt thường biến này không tồn tại và widget hoạt động như cũ.
     const desktop = window.desktopChat || null;
     const SIZE_KEY = 'pdf_chat_widget_size_v1';
     const CMD_BACKEND = 'npm run pdf:backend';
@@ -30,6 +27,8 @@
         minimize: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
     };
 
+    const SPINNER = '<div class="pcw-spinner" aria-hidden="true"></div>';
+
     const root = document.createElement('div');
     root.className = 'pcw';
     root.id = 'pdfChatWidget';
@@ -39,35 +38,32 @@
             <header class="pcw-head">
                 <div class="pcw-title">
                     <strong>Hỏi đáp tài liệu PDF</strong>
-                    <span class="pcw-sub" id="pcwStatus" data-state="unknown"><i></i><span id="pcwStatusText">Chưa kiểm tra</span></span>
+                    <span class="pcw-status" id="pcwStatus" data-state="unknown">
+                        <span class="pcw-status-dot" aria-hidden="true"></span>
+                        <span id="pcwStatusText">Đang kiểm tra…</span>
+                    </span>
                 </div>
                 <div class="pcw-actions">
-                    <button type="button" class="pcw-action" data-act="reload" title="Tải lại khung chat (cuộc hội thoại hiện tại sẽ mất)" aria-label="Tải lại khung chat">${ICONS.reload}</button>
-                    <button type="button" class="pcw-action" data-act="size" title="Phóng to / thu nhỏ khung" aria-label="Phóng to hoặc thu nhỏ khung">${ICONS.size}</button>
+                    <button type="button" class="pcw-action" data-act="reload" title="Tải lại khung chat" aria-label="Tải lại khung chat">${ICONS.reload}</button>
+                    <button type="button" class="pcw-action" data-act="size" title="Phóng to / thu nhỏ khung" aria-label="Kích thước khung">${ICONS.size}</button>
                     <button type="button" class="pcw-action" data-act="external" title="Mở trong tab mới" aria-label="Mở chatbot trong tab mới">${ICONS.external}</button>
                     <button type="button" class="pcw-action" data-act="close" title="Thu nhỏ (giữ nguyên cuộc hội thoại)" aria-label="Thu nhỏ khung chat">${ICONS.minimize}</button>
                 </div>
             </header>
-            <div class="pcw-warn" id="pcwWarn" hidden>
-                Máy chủ LangGraph (cổng 2024) chưa chạy nên chatbot sẽ báo lỗi khi gửi câu hỏi hoặc tải PDF.
-                Hãy chạy <code>${CMD_BACKEND}</code> trong một cửa sổ PowerShell khác.
-            </div>
             <div class="pcw-body">
+                <div class="pcw-loading" id="pcwLoading" hidden>
+                    ${SPINNER}<span>Đang khởi động dịch vụ…</span>
+                </div>
                 <iframe class="pcw-frame" id="pcwFrame" title="Chatbot hỏi đáp tài liệu PDF" referrerpolicy="no-referrer" hidden></iframe>
-                <div class="pcw-loading" id="pcwLoading">Đang kiểm tra dịch vụ…</div>
                 <div class="pcw-offline" id="pcwOffline" hidden>
-                    <p class="pcw-offline-title">Dịch vụ chatbot PDF chưa chạy</p>
-                    <ul class="pcw-svc">
-                        <li><span>Giao diện chat (cổng 3000)</span><b id="pcwSvcFront" data-ok="false">chưa chạy</b></li>
-                        <li><span>Máy chủ LangGraph (cổng 2024)</span><b id="pcwSvcBack" data-ok="false">chưa chạy</b></li>
-                    </ul>
-                    <p>Mở hai cửa sổ PowerShell tại thư mục dự án rồi chạy lần lượt:</p>
-                    <div class="pcw-cmd"><code>${CMD_BACKEND}</code><button type="button" class="pcw-btn" data-copy="${CMD_BACKEND}">Chép</button></div>
-                    <div class="pcw-cmd"><code>${CMD_FRONTEND}</code><button type="button" class="pcw-btn" data-copy="${CMD_FRONTEND}">Chép</button></div>
-                    <p>Lần đầu cần cài đặt và điền khóa theo mục “Chatbot hỏi đáp tài liệu PDF” trong README.md.</p>
-                    <div class="pcw-offline-foot">
-                        <span>Tự kiểm tra lại sau mỗi ${Math.round(CONFIG.retryMs / 1000)} giây…</span>
-                        <button type="button" class="pcw-btn pcw-btn-primary" data-act="recheck">Kiểm tra lại ngay</button>
+                    <div class="pcw-empty">
+                        <div class="pcw-empty-icon">⚠</div>
+                        <h3 class="pcw-empty-title">Dịch vụ chatbot đang tắt</h3>
+                        <p class="pcw-empty-desc">Hỏi đáp tài liệu PDF cần dịch vụ chạy trong nền để hoạt động.</p>
+                        <div class="pcw-empty-foot">
+                            <span class="pcw-retry-hint">Tự kiểm tra lại mỗi ${Math.round(CONFIG.retryMs / 1000)} giây</span>
+                            <button type="button" class="pcw-btn pcw-btn-primary" data-act="recheck">Kiểm tra lại ngay</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -78,7 +74,6 @@
             <span class="pcw-fab-label">Hỏi đáp tài liệu PDF</span>
         </button>`;
 
-    // Gắn vào #mainApp để widget tự ẩn khi chưa đăng nhập; không có thì gắn vào body.
     const app = document.getElementById('mainApp');
     (app || document.body).appendChild(root);
 
@@ -88,7 +83,6 @@
     const frame = $('pcwFrame');
     const loading = $('pcwLoading');
     const offline = $('pcwOffline');
-    const warn = $('pcwWarn');
     const dot = $('pcwDot');
     const status = $('pcwStatus');
     const statusText = $('pcwStatusText');
@@ -97,21 +91,19 @@
 
     if (desktop) {
         offline.innerHTML = `
-            <p class="pcw-offline-title" id="pcwDeskTitle">Chatbot đang khởi động…</p>
-            <ul class="pcw-svc">
-                <li><span>Giao diện chat</span><b id="pcwSvcFront" data-ok="false">đang chờ</b></li>
-                <li><span>Máy chủ LangGraph</span><b id="pcwSvcBack" data-ok="false">đang chờ</b></li>
-            </ul>
-            <p id="pcwDeskMessage"></p>
-            <p id="pcwDeskHint"></p>
-            <pre class="pcw-log" id="pcwDeskLog" hidden></pre>
-            <div class="pcw-offline-foot">
-                <button type="button" class="pcw-btn" data-act="config">Mở thư mục cấu hình</button>
-                <button type="button" class="pcw-btn pcw-btn-primary" data-act="restart">Thử khởi động lại</button>
+            <div class="pcw-empty">
+                <div class="pcw-empty-icon">⏳</div>
+                <h3 class="pcw-empty-title" id="pcwDeskTitle">Chatbot đang khởi động…</h3>
+                <p class="pcw-empty-desc" id="pcwDeskMessage"></p>
+                <p class="pcw-empty-hint" id="pcwDeskHint"></p>
+                <pre class="pcw-log" id="pcwDeskLog" hidden></pre>
+                <div class="pcw-empty-foot">
+                    <button type="button" class="pcw-btn" data-act="config">Mở thư mục cấu hình</button>
+                    <button type="button" class="pcw-btn pcw-btn-primary" data-act="restart">Thử khởi động lại</button>
+                </div>
             </div>`;
     }
 
-    // Trạng thái do tiến trình chính của bản desktop gửi sang.
     function applyDesktopState(next) {
         if (!next || !next.backend || !next.frontend) return;
         const ready = next.backend.status === 'ready' && next.frontend.status === 'ready';
@@ -121,13 +113,8 @@
         const level = ready ? 'ok' : failed ? 'off' : 'warn';
         dot.dataset.state = level;
         status.dataset.state = level;
-        statusText.textContent = ready ? 'Chatbot sẵn sàng' : failed ? 'Chatbot gặp lỗi' : 'Đang khởi động…';
+        statusText.textContent = ready ? 'Sẵn sàng trò chuyện' : failed ? 'Gặp lỗi khởi động' : 'Đang khởi động…';
 
-        const labels = { pending: 'đang chờ', starting: 'đang khởi động', checking: 'đang kiểm tra', ready: 'sẵn sàng', error: 'lỗi' };
-        for (const [id, service] of [['pcwSvcFront', next.frontend], ['pcwSvcBack', next.backend]]) {
-            $(id).dataset.ok = String(service.status === 'ready');
-            $(id).textContent = labels[service.status] || service.status;
-        }
         $('pcwDeskTitle').textContent = failed ? 'Chatbot chưa hoạt động được' : 'Chatbot đang khởi động…';
         $('pcwDeskMessage').textContent = failed ? next.error.split('\n')[0] : (next.overallMessage || '');
         $('pcwDeskHint').textContent = failed ? (next.configHint || '') : 'Bạn vẫn chấm điểm bình thường trong lúc chờ.';
@@ -135,7 +122,6 @@
         $('pcwDeskLog').textContent = failed ? (next.logs || '') : '';
         offline.querySelector('[data-act="restart"]').hidden = !failed;
 
-        // Chỉ nạp khung khi cả hai dịch vụ sẵn sàng; dịch vụ dừng thì bỏ khung cũ để lần sau nạp mới.
         if (!ready && !frameIsEmpty()) frame.src = 'about:blank';
         loading.hidden = true;
         offline.hidden = ready;
@@ -165,8 +151,6 @@
     }
     panel.classList.toggle('pcw-large', readSize());
 
-    // Kiểm tra cổng có đang lắng nghe không. mode "no-cors": máy chủ chạy thì trả về phản hồi
-    // "opaque" (không đọc được nội dung nhưng không báo lỗi); máy chủ tắt thì fetch báo lỗi mạng.
     async function ping(url) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), CONFIG.pingTimeoutMs);
@@ -188,13 +172,13 @@
     function render() {
         if (desktop) return;
         let level = 'unknown';
-        let text = 'Chưa kiểm tra';
+        let text = 'Đang kiểm tra…';
         if (state.front === true && state.back === true) {
             level = 'ok';
-            text = 'Dịch vụ đang chạy';
+            text = 'Sẵn sàng trò chuyện';
         } else if (state.front === true) {
             level = 'warn';
-            text = 'Thiếu máy chủ LangGraph';
+            text = 'Chưa kết nối máy chủ';
         } else if (state.front === false) {
             level = 'off';
             text = 'Dịch vụ chưa chạy';
@@ -205,19 +189,16 @@
         if (!state.open || state.front === null) return;
 
         loading.hidden = true;
-        warn.hidden = !(state.front && state.back === false);
         if (state.front) {
             offline.hidden = true;
             if (frameIsEmpty()) {
                 loading.hidden = false;
-                loading.textContent = 'Đang mở chatbot…';
+                loading.querySelector('span').textContent = 'Đang mở chatbot…';
                 state.frameBackOk = state.back;
                 frame.src = CONFIG.chatUrl;
             } else if (state.back === true && state.frameBackOk === false) {
-                // Trang chatbot tạo luồng hội thoại ngay khi tải và khóa ô nhập nếu backend chưa chạy.
-                // Backend vừa lên sau khi khung đã mở thì tải lại để ô nhập hoạt động.
                 loading.hidden = false;
-                loading.textContent = 'Máy chủ đã sẵn sàng, đang tải lại chatbot…';
+                loading.querySelector('span').textContent = 'Máy chủ đã sẵn sàng, đang tải lại chatbot…';
                 state.frameBackOk = true;
                 frame.src = CONFIG.chatUrl;
             }
@@ -225,12 +206,6 @@
         } else {
             frame.hidden = true;
             offline.hidden = false;
-            const front = $('pcwSvcFront');
-            const back = $('pcwSvcBack');
-            front.dataset.ok = String(state.front);
-            front.textContent = state.front ? 'đang chạy' : 'chưa chạy';
-            back.dataset.ok = String(state.back);
-            back.textContent = state.back ? 'đang chạy' : 'chưa chạy';
         }
     }
 
@@ -249,14 +224,13 @@
         clearRetry();
         if (state.front === null) {
             loading.hidden = false;
-            loading.textContent = 'Đang kiểm tra dịch vụ…';
+            loading.querySelector('span').textContent = 'Đang kiểm tra dịch vụ…';
         }
         const [front, back] = await Promise.all([ping(CONFIG.chatUrl), ping(CONFIG.backendUrl)]);
         state.checking = false;
         state.front = front;
         state.back = back;
         render();
-        // Còn thiếu dịch vụ và khung đang mở thì tự kiểm tra lại, người dùng không cần bấm.
         if (state.open && (!front || !back)) {
             state.retryTimer = setTimeout(check, CONFIG.retryMs);
         }
@@ -285,7 +259,6 @@
         if (returnFocus) fab.focus();
     }
 
-    // Đăng xuất: đóng khung và xóa nội dung chat để người dùng sau không thấy hội thoại cũ.
     function resetAll() {
         close(false);
         frame.src = 'about:blank';
@@ -334,7 +307,7 @@
             case 'reload':
                 frame.src = 'about:blank';
                 loading.hidden = false;
-                loading.textContent = 'Đang tải lại…';
+                loading.querySelector('span').textContent = 'Đang tải lại…';
                 state.front = null;
                 check();
                 break;
@@ -358,8 +331,6 @@
         if (event.key === 'Escape' && state.open) close(true);
     });
 
-    // Mục "Hỏi đáp tài liệu PDF" trên thanh điều hướng: nhấp thường mở khung chat nhanh;
-    // Ctrl/Shift/nhấp giữa vẫn mở tab mới như trước.
     const navLink = document.querySelector('[data-pdf-chat]');
     if (navLink) {
         navLink.title = 'Mở khung chat nhanh (giữ Ctrl khi nhấp để mở tab mới)';

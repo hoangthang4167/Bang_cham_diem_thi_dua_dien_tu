@@ -8,7 +8,7 @@ const { randomUUID, randomInt: cryptoRandomInt } = require('node:crypto');
 const { URL } = require('node:url');
 
 const ROOT = __dirname;
-const HOST = '127.0.0.1';
+const HOST = '0.0.0.0';
 const PORT = Number(process.env.PORT || 4173);
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 const DATA_DIR = process.env.THI_DUA_DATA_DIR
@@ -106,25 +106,9 @@ function jsonResponse(res, status, value) {
 }
 
 function validateLocalRequest(req) {
-    const host = String(req.headers.host || '').toLowerCase();
-    if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) {
-        throw httpError(403, 'Service chỉ chấp nhận kết nối localhost.');
-    }
-
-    const origin = req.headers.origin;
-    if (origin && origin !== 'null') {
-        let parsed;
-        try {
-            parsed = new URL(origin);
-        } catch {
-            throw httpError(403, 'Origin không hợp lệ.');
-        }
-        if (!['127.0.0.1', 'localhost'].includes(parsed.hostname) || parsed.port !== String(PORT)) {
-            throw httpError(403, 'Yêu cầu khác nguồn bị từ chối.');
-        }
-    } else if (origin === 'null') {
-        throw httpError(403, 'Hãy mở ứng dụng qua địa chỉ localhost, không mở trực tiếp bằng file.');
-    }
+    // Cho phép mọi thiết bị truy cập (dành cho triển khai công khai).
+    // Giữ lại hàm này để tránh ảnh hưởng các điểm gọi nơi khác.
+    return;
 }
 
 async function readJson(req) {

@@ -165,31 +165,33 @@
     letter-spacing: .2px
 }
 
-.pcw-sub {
+/* Trạng thái ngắn gọn (thay vì thông số máy móc) */
+.pcw-status {
     font-size: 11px;
     color: #ffe9b0;
     display: flex;
     align-items: center;
-    gap: 6px
+    gap: 6px;
+    font-weight: 600;
 }
 
-.pcw-sub i {
+.pcw-status-dot {
     display: inline-block;
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #9aa8a0
+    background: #9aa8a0;
 }
 
-.pcw-sub[data-state="ok"] i {
+.pcw-status[data-state="ok"] .pcw-status-dot {
     background: #5be39b
 }
 
-.pcw-sub[data-state="warn"] i {
+.pcw-status[data-state="warn"] .pcw-status-dot {
     background: #ffcf4d
 }
 
-.pcw-sub[data-state="off"] i {
+.pcw-status[data-state="off"] .pcw-status-dot {
     background: #ff7c86
 }
 
@@ -219,25 +221,6 @@
     display: block
 }
 
-.pcw-warn {
-    flex: none;
-    padding: 9px 13px;
-    background: #fff4d6;
-    color: #7a4b00;
-    border-bottom: 1px solid #f1d475;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.pcw-warn code,
-.pcw-offline code {
-    font-family: Consolas, 'Courier New', monospace;
-    font-size: 11.5px;
-    background: rgba(0, 0, 0, .07);
-    padding: 1px 5px;
-    border-radius: 4px;
-}
-
 .pcw-body {
     position: relative;
     flex: 1;
@@ -253,50 +236,109 @@
     background: #fff
 }
 
+/* Loader khi chưa chạy xong cấu hình */
 .pcw-loading {
     position: absolute;
     inset: 0;
     display: grid;
     place-items: center;
+    gap: 10px;
+    flex-direction: column;
     background: #f7faf8;
     color: #4d6b5d;
     font-size: 13px;
     font-weight: 600;
 }
 
-/* ---------- Màn hình "dịch vụ chưa chạy" ---------- */
+.pcw-spinner {
+    width: 26px;
+    height: 26px;
+    border: 3px solid rgba(77, 107, 93, .2);
+    border-top-color: #4d6b5d;
+    border-radius: 50%;
+    animation: pcw-spin .8s linear infinite;
+}
+
+@keyframes pcw-spin {
+    to {
+        transform: rotate(360deg)
+    }
+}
+
+/* ---------- Màn hình "dịch vụ chưa chạy" (truy vòng, không hiển thị thông số máy móc) ---------- */
 .pcw-offline {
     position: absolute;
     inset: 0;
     overflow: auto;
-    padding: 18px 18px 22px;
+    padding: 26px 22px 26px;
     background: #f7faf8;
     color: #173c30;
     font-size: 13px;
-    line-height: 1.55;
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
 }
 
-.pcw-offline-title {
-    font-size: 15px;
+.pcw-empty {
+    width: 100%;
+    max-width: 280px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.pcw-empty-icon {
+    font-size: 40px;
+    line-height: 1;
+}
+
+.pcw-empty-title {
+    font-size: 16px;
     font-weight: 800;
     color: #930031;
-    margin: 0 0 10px
+    margin: 0;
 }
 
-.pcw-offline p {
-    margin: 0 0 10px
+.pcw-empty-desc {
+    margin: 0;
+    color: #4d6b5d;
+    font-size: 13px;
+}
+
+.pcw-empty-hint {
+    margin: 6px 0 0;
+    color: #648272;
+    font-size: 12px;
+}
+
+.pcw-empty-foot {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.pcw-retry-hint {
+    font-size: 11.5px;
+    color: #648272;
 }
 
 .pcw-log {
     max-height: 140px;
     overflow: auto;
-    margin: 0 0 12px;
+    margin: 10px 0 0;
     padding: 8px 10px;
     border-radius: 6px;
     background: rgba(0, 0, 0, .07);
     font: 11px/1.5 Consolas, 'Courier New', monospace;
     white-space: pre-wrap;
     word-break: break-word;
+    text-align: left;
+    width: 100%;
 }
 
 .pcw-log[hidden],
@@ -304,63 +346,15 @@
     display: none
 }
 
-.pcw-svc {
-    list-style: none;
-    margin: 0 0 14px;
-    padding: 0;
-    display: grid;
-    gap: 6px
-}
-
-.pcw-svc li {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 11px;
-    background: #fff;
-    border: 1px solid #d3e5dd;
-    border-radius: 8px;
-    font-size: 12.5px
-}
-
-.pcw-svc b[data-ok="true"] {
-    color: #0a7a47
-}
-
-.pcw-svc b[data-ok="false"] {
-    color: #cf2332
-}
-
-.pcw-cmd {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 8px;
-    padding: 8px 8px 8px 12px;
-    background: #0f2a20;
-    border-radius: 8px;
-}
-
-.pcw-cmd code {
-    flex: 1;
-    min-width: 0;
-    overflow-x: auto;
-    white-space: nowrap;
-    background: none;
-    padding: 0;
-    color: #e8f5ec;
-    font-size: 12.5px
-}
-
 .pcw-btn {
-    padding: 7px 12px;
+    padding: 7px 14px;
     border-radius: 7px;
     border: 1px solid #bcd5c8;
     background: #fff;
     color: #08613f;
     font-size: 12px;
     font-weight: 700;
-    white-space: nowrap;
+    cursor: pointer;
 }
 
 .pcw-btn:hover {
@@ -370,21 +364,12 @@
 .pcw-btn-primary {
     background: #f4be38;
     border-color: #f4be38;
-    color: #173c30
+    color: #173c30;
+    cursor: pointer;
 }
 
 .pcw-btn-primary:hover {
     background: #eab227
-}
-
-.pcw-offline-foot {
-    margin-top: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    color: #648272;
-    font-size: 11.5px
 }
 
 /* ---------- Màn hình nhỏ ---------- */
