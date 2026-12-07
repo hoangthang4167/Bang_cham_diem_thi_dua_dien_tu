@@ -26,6 +26,9 @@
                 <form id="authForm" autocomplete="on">
                     <label class="block">Tên đăng nhập<input id="authUsername" name="username" autocomplete="username"
                             required="" maxlength="48" placeholder="Tên đăng nhập"></label>
+                    <label class="block" id="authDisplayNameGroup" hidden="">Tên hiển thị (tùy chọn)<input
+                            id="authDisplayName" name="display_name" autocomplete="name" maxlength="80"
+                            placeholder="Ví dụ: Trung đội trưởng 1"></label>
                     <label class="block">Mật khẩu<input type="password" id="authPassword" name="password"
                             autocomplete="current-password" required="" placeholder="Nhập mật khẩu"></label>
                     <label class="block" id="authConfirmGroup" hidden="">Nhập lại mật khẩu<input type="password"
@@ -34,6 +37,10 @@
                     <p class="auth-error" id="authError" role="alert" hidden=""></p>
                     <button type="submit" class="btn btn-primary auth-submit" id="authSubmit">Đăng nhập</button>
                 </form>
+                <div class="auth-switch" id="authSwitch" hidden="">
+                    <span id="authSwitchPrompt">Chưa có tài khoản?</span>
+                    <button type="button" class="auth-switch-btn" id="authToggleMode">Tạo tài khoản mới</button>
+                </div>
                 <p class="auth-note" id="authNote">Không cần Internet hoặc mạng LAN. Dữ liệu được lưu trên máy tính này.
                 </p>
             </div>
@@ -855,7 +862,7 @@
                                 liệu cũ.</p>
                             <div id="criteriaManager" class="manager-list"></div>
                         </article>
-                        <article class="panel" style="margin-top:16px;max-width:680px">
+                        <article class="panel" style="margin-top:16px">
                             <div class="panel-head">
                                 <div>
                                     <h2>Bảo mật tài khoản</h2>
@@ -874,6 +881,31 @@
                             <p class="fineprint">Mật khẩu được lưu dưới dạng băm có muối; không lưu mật khẩu dạng văn
                                 bản.
                                 Nên sao lưu dữ liệu định kỳ.</p>
+                        </article>
+                        <article class="panel" style="margin-top:16px">
+                            <div class="panel-head">
+                                <div>
+                                    <h2>Tạo &amp; quản lý tài khoản</h2>
+                                    <p>Thêm tài khoản đăng nhập mới hoặc quản lý danh sách tài khoản trên máy này.</p>
+                                </div>
+                            </div>
+                            <form id="createAccountForm" autocomplete="off">
+                                <label class="block">Tên đăng nhập mới<input id="newAccountUsername" required=""
+                                        maxlength="48" placeholder="Ví dụ: trungdoi1"></label>
+                                <label class="block">Tên hiển thị (tùy chọn)<input id="newAccountDisplayName"
+                                        maxlength="80" placeholder="Ví dụ: Trung đội trưởng 1"></label>
+                                <label class="block">Mật khẩu (ít nhất 10 ký tự)<input type="password"
+                                        id="newAccountPassword" autocomplete="new-password" minlength="10"
+                                        required=""></label>
+                                <label class="block">Nhập lại mật khẩu<input type="password"
+                                        id="newAccountConfirm" autocomplete="new-password" minlength="10"
+                                        required=""></label>
+                                <button class="btn btn-primary" type="submit">Tạo tài khoản</button>
+                            </form>
+                            <hr>
+                            <h3>Danh sách tài khoản trên máy</h3>
+                            <p class="fineprint">Không thể xóa tài khoản đang đăng nhập hoặc tài khoản duy nhất còn lại.</p>
+                            <div id="accountManager" class="manager-list"></div>
                         </article>
                     </div>
                 </section>

@@ -1427,6 +1427,62 @@ hr {
     color: #84918a
 }
 
+.auth-switch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 16px;
+    font-size: 12px;
+    color: #5b6d60
+}
+
+.auth-switch-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #0e5a3b;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: underline
+}
+
+.auth-switch-btn:hover {
+    color: #073d27
+}
+
+.account-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px
+}
+
+.account-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #163e29;
+    overflow-wrap: anywhere
+}
+
+.account-meta {
+    font-size: 11px;
+    color: #6b7d70;
+    overflow-wrap: anywhere
+}
+
+.account-badge {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0b6643;
+    background: #dff3e8;
+    border-radius: 999px;
+    padding: 4px 10px;
+    white-space: nowrap
+}
+
 .signed-user {
     font-size: 11px;
     color: #47654c;

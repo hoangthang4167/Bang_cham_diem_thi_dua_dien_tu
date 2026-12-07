@@ -10,6 +10,7 @@ const TITLE = {
 };
 const state = {
     auth: null,
+    authMode: 'login',
     view: 'dashboard',
     weekStart: '',
     month: '',
@@ -27,13 +28,23 @@ const state = {
     gemini: null
 };
 const LOCAL_AUTH_KEY = 'thi_dua_local_account_v1';
+const LOCAL_ACCOUNTS_KEY = 'thi_dua_local_accounts_v1';
+const LOCAL_LAST_USER_KEY = 'thi_dua_local_last_user_v1';
 const LOCAL_SESSION_KEY = 'thi_dua_local_session_v1';
+const DEFAULT_ADMIN_USERNAME = 'admin';
+const DEFAULT_ADMIN_PASSWORD = '1234567890';
 
 function toBase64(bytes) {
     return btoa(String.fromCharCode(...bytes));
 }
 function fromBase64(value) {
     return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+}
+function createSalt() {
+    const saltBytes = crypto?.getRandomValues
+        ? crypto.getRandomValues(new Uint8Array(16))
+        : Uint8Array.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));
+    return toBase64(saltBytes);
 }
 async function hashPassword(password, salt) {
     if (window.crypto?.subtle) {
@@ -49,12 +60,99 @@ async function hashPassword(password, salt) {
     }
     return (hash >>> 0).toString(16);
 }
-function getLocalAccount() {
-    try {
-        return JSON.parse(localStorage.getItem(LOCAL_AUTH_KEY));
-    } catch (_) {
+function normalizeAccount(item) {
+    if (!item || typeof item !== 'object')
         return null;
+    const username = String(item.username || '').trim();
+    if (!username || !item.salt || !item.passwordHash)
+        return null;
+    return {
+        username,
+        displayName: String(item.displayName || '').trim(),
+        salt: String(item.salt),
+        passwordHash: String(item.passwordHash),
+        isDefaultPassword: Boolean(item.isDefaultPassword),
+        createdAt: item.createdAt || ''
+    };
+}
+function saveLocalAccounts(accounts) {
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(accounts));
+    localStorage.removeItem(LOCAL_AUTH_KEY);
+}
+function getLocalAccounts() {
+    try {
+        const rawList = localStorage.getItem(LOCAL_ACCOUNTS_KEY);
+        if (rawList) {
+            const parsed = JSON.parse(rawList);
+            if (Array.isArray(parsed)) {
+                return parsed.map(normalizeAccount).filter(Boolean);
+            }
+        }
+    } catch (_) {
+        // Bỏ qua JSON lỗi và kiểm tra khóa lưu tài khoản cũ bên dưới.
     }
+    try {
+        const legacy = normalizeAccount(JSON.parse(localStorage.getItem(LOCAL_AUTH_KEY)));
+        if (legacy) {
+            saveLocalAccounts([legacy]);
+            return [legacy];
+        }
+    } catch (_) {
+        // Không có tài khoản hợp lệ.
+    }
+    return [];
+}
+function findAccount(accounts, username) {
+    const target = String(username || '').trim().toLowerCase();
+    if (!target)
+        return null;
+    return accounts.find(item => item.username.toLowerCase() === target) || null;
+}
+async function ensureDefaultAdminAccount() {
+    const accounts = getLocalAccounts();
+    if (accounts.length > 0)
+        return accounts;
+    const salt = createSalt();
+    const adminAccount = {
+        username: DEFAULT_ADMIN_USERNAME,
+        displayName: 'Quản trị viên',
+        salt,
+        passwordHash: await hashPassword(DEFAULT_ADMIN_PASSWORD, salt),
+        isDefaultPassword: true,
+        createdAt: new Date().toISOString()
+    };
+    saveLocalAccounts([adminAccount]);
+    return [adminAccount];
+}
+async function registerAccount({ username, displayName, password, confirmPassword }) {
+    const cleanUsername = String(username || '').trim();
+    const cleanDisplayName = String(displayName || '').trim();
+    if (cleanUsername.length < 2 || cleanUsername.length > 48) {
+        throw Error('Tên đăng nhập phải dài từ 2 đến 48 ký tự.');
+    }
+    if (/\s/.test(cleanUsername)) {
+        throw Error('Tên đăng nhập không được chứa khoảng trắng.');
+    }
+    if (String(password || '').length < 10) {
+        throw Error('Mật khẩu cần ít nhất 10 ký tự.');
+    }
+    if (password !== confirmPassword) {
+        throw Error('Hai mật khẩu không trùng nhau.');
+    }
+    const accounts = getLocalAccounts();
+    if (findAccount(accounts, cleanUsername)) {
+        throw Error('Tên đăng nhập này đã tồn tại trên máy.');
+    }
+    const salt = createSalt();
+    const account = {
+        username: cleanUsername,
+        displayName: cleanDisplayName,
+        salt,
+        passwordHash: await hashPassword(password, salt),
+        createdAt: new Date().toISOString()
+    };
+    saveLocalAccounts([...accounts, account]);
+    return account;
 }
 function localISO(d) {
     const a = new Date(d);
@@ -680,6 +778,30 @@ function renderUnitManager() {
 function renderCriteriaManager() {
     $('criteriaManager').innerHTML = state.criteria.map(c => `<div class="manager-row ${c.active ? '' : 'manager-inactive'}" data-code="${escapeHtml(c.code)}"><span class="manager-index">${escapeHtml(c.code)}</span><input data-label-code="${escapeHtml(c.code)}" maxlength="80" value="${escapeHtml(c.label)}" aria-label="Tên mục tiêu ${escapeHtml(c.code)}"><button class="btn btn-outline" type="button" data-save-criterion="${escapeHtml(c.code)}">Đổi tên</button><button class="btn ${c.active ? 'btn-danger-outline' : 'btn-outline'}" type="button" data-toggle-criterion="${escapeHtml(c.code)}">${c.active ? 'Ẩn MT' : 'Bật MT'}</button></div>`).join('');
 }
+function renderAccountManager() {
+    const container = $('accountManager');
+    if (!container)
+        return;
+    const accounts = getLocalAccounts();
+    const activeUser = (state.auth?.username || '').toLowerCase();
+    if (accounts.length === 0) {
+        container.innerHTML = '<div class="empty-table">Chưa có tài khoản nào trên máy.</div>';
+        return;
+    }
+    container.innerHTML = accounts.map((account, index) => {
+        const isCurrent = account.username.toLowerCase() === activeUser;
+        const canDelete = !isCurrent && accounts.length > 1;
+        const metaParts = [];
+        if (account.displayName)
+            metaParts.push(account.displayName);
+        if (account.createdAt) {
+            const created = new Date(account.createdAt);
+            if (!Number.isNaN(created.getTime()))
+                metaParts.push('Tạo ngày ' + created.toLocaleDateString('vi-VN'));
+        }
+        return `<div class="manager-row"><span class="manager-index">#${index + 1}</span><div class="account-info"><span class="account-name">${escapeHtml(account.username)}</span>${metaParts.length ? `<span class="account-meta">${escapeHtml(metaParts.join(' · '))}</span>` : ''}</div>${isCurrent ? '<span class="account-badge">Đang đăng nhập</span>' : ''}${canDelete ? `<button class="btn btn-danger-outline" type="button" data-delete-account="${escapeHtml(account.username)}">Xóa</button>` : ''}</div>`;
+    }).join('');
+}
 function renderSettings() {
     const s = state.info?.settings;
     if (!s)
@@ -693,6 +815,7 @@ function renderSettings() {
     $('periodEnd').value = s.period_end || '';
     renderUnitManager();
     renderCriteriaManager();
+    renderAccountManager();
     $('geminiModel').value = state.gemini?.model || 'gemini-3.8-flash';
     $('geminiStatus').textContent = state.gemini?.preconfigured ? 'Đã cấu hình GEMINI_API_KEY trong môi trường dịch vụ.' : state.gemini?.configured ? 'Khóa chỉ được giữ trong bộ nhớ dịch vụ đến khi tắt ứng dụng.' : 'Chưa có API key. Chấm điểm và báo cáo vẫn hoạt động hoàn toàn Offline.';
     $('dataLocation').textContent = state.info.data_location;
@@ -951,7 +1074,16 @@ function setupEvents() {
     );
     $('logoutBtn').addEventListener('click', logout);
     $('changePasswordForm').addEventListener('submit', submitChangePassword);
+    $('createAccountForm').addEventListener('submit', submitCreateAccount);
+    $('accountManager').addEventListener('click', e => {
+        const b = e.target.closest('[data-delete-account]');
+        if (b)
+            deleteAccountFromUI(b.dataset.deleteAccount);
+    });
     $('authForm').addEventListener('submit', submitAuth);
+    $('authToggleMode').addEventListener('click', () => {
+        showAuth(state.authMode === 'register' ? 'login' : 'register');
+    });
 }
 async function loadDemoData(button) {
     if (!confirm('Sinh ngẫu nhiên dữ liệu GIẢ LẬP cho 6 tuần đến tuần đang chọn, gồm điểm theo mục tiêu, cộng/trừ và nhận xét? Chỉ thêm vào ngày/đơn vị còn trống; dữ liệu hiện có không bị ghi đè.'))
@@ -976,22 +1108,53 @@ async function loadDemoData(button) {
         buttons.forEach(item => item.disabled = false);
     }
 }
-function showAuth(firstRun) {
+function showAuth(mode) {
+    const accounts = getLocalAccounts();
+    let resolvedMode = mode === true ? 'first-run' : mode === false ? 'login' : (mode || 'login');
+    if (accounts.length === 0)
+        resolvedMode = 'first-run';
+    const isCreating = resolvedMode === 'first-run' || resolvedMode === 'register';
     state.auth = null;
+    state.authMode = resolvedMode;
     $('mainApp').hidden = true;
     $('authView').hidden = false;
-    window.firstRun = !!firstRun;
-    $('authTitle').textContent = firstRun ? 'Thiết lập tài khoản quản trị' : 'Đăng nhập hệ thống';
-    $('authSubtitle').textContent = firstRun ? 'Lần đầu sử dụng: hãy đặt tên tài khoản và mật khẩu.' : 'Đăng nhập để xem và chỉnh sửa dữ liệu thi đua.';
-    $('authSubmit').textContent = firstRun ? 'Tạo tài khoản và bắt đầu' : 'Đăng nhập';
-    $('authUsername').value = firstRun ? 'admin' : ($('authUsername').value || 'admin');
+    window.firstRun = resolvedMode === 'first-run';
+    if (resolvedMode === 'first-run') {
+        $('authTitle').textContent = 'Thiết lập tài khoản quản trị';
+        $('authSubtitle').textContent = 'Lần đầu sử dụng: hãy đặt tên tài khoản và mật khẩu.';
+        $('authSubmit').textContent = 'Tạo tài khoản và bắt đầu';
+        $('authUsername').value = 'admin';
+    } else if (resolvedMode === 'register') {
+        $('authTitle').textContent = 'Tạo tài khoản mới';
+        $('authSubtitle').textContent = 'Đăng ký tài khoản để sử dụng bảng chấm điểm trên máy tính này.';
+        $('authSubmit').textContent = 'Tạo tài khoản và đăng nhập';
+        $('authUsername').value = '';
+    } else {
+        $('authTitle').textContent = 'Đăng nhập hệ thống';
+        $('authSubtitle').textContent = 'Đăng nhập để xem và chỉnh sửa dữ liệu thi đua.';
+        $('authSubmit').textContent = 'Đăng nhập';
+        const lastUser = localStorage.getItem(LOCAL_LAST_USER_KEY);
+        const preferred = $('authUsername').value.trim() || lastUser;
+        const matched = findAccount(accounts, preferred);
+        $('authUsername').value = matched ? matched.username : (accounts[0]?.username || 'admin');
+    }
+    $('authDisplayName').value = '';
+    $('authDisplayNameGroup').hidden = !isCreating;
     $('authPassword').value = '';
     $('authConfirm').value = '';
-    $('authConfirmGroup').hidden = !firstRun;
-    $('authPassword').autocomplete = firstRun ? 'new-password' : 'current-password';
+    $('authConfirmGroup').hidden = !isCreating;
+    $('authPassword').autocomplete = isCreating ? 'new-password' : 'current-password';
     $('authError').hidden = true;
-    $('authNote').textContent = firstRun ? 'Mật khẩu ít nhất 10 ký tự. Hãy lưu ở nơi an toàn theo quy định của đơn vị.' : 'Không cần Internet hoặc mạng LAN. Dữ liệu được lưu trên máy tính này.';
-    setTimeout( () => $('authPassword').focus(), 0);
+    $('authSwitch').hidden = resolvedMode === 'first-run';
+    $('authSwitchPrompt').textContent = resolvedMode === 'register' ? 'Đã có tài khoản?' : 'Chưa có tài khoản?';
+    $('authToggleMode').textContent = resolvedMode === 'register' ? 'Quay lại đăng nhập' : 'Tạo tài khoản mới';
+    const defaultAdmin = findAccount(accounts, DEFAULT_ADMIN_USERNAME);
+    $('authNote').textContent = isCreating
+        ? 'Mật khẩu ít nhất 10 ký tự. Hãy lưu ở nơi an toàn theo quy định của đơn vị.'
+        : defaultAdmin?.isDefaultPassword
+            ? `Tài khoản mặc định: ${DEFAULT_ADMIN_USERNAME} · Mật khẩu mặc định: ${DEFAULT_ADMIN_PASSWORD}. Nên đổi mật khẩu sau khi đăng nhập.`
+            : 'Không cần Internet hoặc mạng LAN. Dữ liệu được lưu trên máy tính này.';
+    setTimeout(() => $(resolvedMode === 'register' ? 'authUsername' : 'authPassword').focus(), 0);
 }
 async function startAuthorized(data) {
     const [info, units, criteria, gemini] = await Promise.all([
@@ -1002,7 +1165,8 @@ async function startAuthorized(data) {
     ]);
     state.auth = {
         username: data.username,
-        csrf: data.csrf
+        displayName: data.displayName || '',
+        csrf: data.csrf || ''
     };
     state.info = info;
     state.units = units;
@@ -1018,7 +1182,8 @@ async function startAuthorized(data) {
         state.auth = null;
         throw error;
     }
-    $('currentUser').textContent = 'Tài khoản: ' + data.username;
+    const userLabel = data.displayName ? `${data.displayName} (${data.username})` : data.username;
+    $('currentUser').textContent = 'Tài khoản: ' + userLabel;
     $('authView').hidden = true;
     $('mainApp').hidden = false;
     renderSettings();
@@ -1026,48 +1191,35 @@ async function startAuthorized(data) {
 }
 async function submitAuth(event) {
     event.preventDefault();
-    const firstRun = window.firstRun;
-    const username = $('authUsername').value.trim()
-      , password = $('authPassword').value;
+    const mode = state.authMode;
+    const isCreating = mode === 'first-run' || mode === 'register';
+    const username = $('authUsername').value.trim();
+    const displayName = $('authDisplayName').value.trim();
+    const password = $('authPassword').value;
+    const confirmPassword = $('authConfirm').value;
     $('authError').hidden = true;
-    if (firstRun) {
-        if (password.length < 10) {
-            $('authError').textContent = 'Mật khẩu cần ít nhất 10 ký tự.';
-            $('authError').hidden = false;
-            return;
-        }
-        if (password !== $('authConfirm').value) {
-            $('authError').textContent = 'Hai mật khẩu không trùng nhau.';
-            $('authError').hidden = false;
-            return;
-        }
-    }
     $('authSubmit').disabled = true;
     try {
-        let account = getLocalAccount();
-        if (firstRun) {
-            const saltBytes = crypto?.getRandomValues
-                ? crypto.getRandomValues(new Uint8Array(16))
-                : Uint8Array.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));
-            const salt = toBase64(saltBytes);
-            account = {
-                username,
-                salt,
-                passwordHash: await hashPassword(password, salt)
-            };
-            localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(account));
+        let account;
+        if (isCreating) {
+            account = await registerAccount({ username, displayName, password, confirmPassword });
         } else {
+            const accounts = await ensureDefaultAdminAccount();
+            account = findAccount(accounts, username);
             if (!account)
-                throw Error('Chưa có tài khoản. Tải lại trang để thiết lập tài khoản mới.');
-            if (account.username !== username)
                 throw Error('Tên đăng nhập không đúng.');
             const passwordHash = await hashPassword(password, account.salt);
             if (passwordHash !== account.passwordHash)
                 throw Error('Mật khẩu không đúng.');
         }
-        await startAuthorized({ username: account.username, csrf: '' });
+        localStorage.setItem(LOCAL_LAST_USER_KEY, account.username);
+        await startAuthorized({ username: account.username, displayName: account.displayName, csrf: '' });
         sessionStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ username: account.username }));
-        msg(firstRun ? 'Đã tạo tài khoản quản trị và đăng nhập.' : 'Đã đăng nhập thành công.');
+        msg(mode === 'first-run'
+            ? 'Đã tạo tài khoản quản trị và đăng nhập.'
+            : mode === 'register'
+                ? 'Đã tạo tài khoản mới và đăng nhập.'
+                : 'Đã đăng nhập thành công.');
     } catch (e) {
         state.auth = null;
         $('authError').textContent = e.message;
@@ -1084,7 +1236,46 @@ async function logout() {
     state.week = null;
     state.entries = [];
     state.remarks = null;
-    showAuth(false);
+    showAuth('login');
+}
+async function submitCreateAccount(event) {
+    event.preventDefault();
+    const username = $('newAccountUsername').value.trim();
+    const displayName = $('newAccountDisplayName').value.trim();
+    const password = $('newAccountPassword').value;
+    const confirmPassword = $('newAccountConfirm').value;
+    try {
+        const account = await registerAccount({ username, displayName, password, confirmPassword });
+        $('createAccountForm').reset();
+        renderAccountManager();
+        msg('Đã tạo tài khoản mới: ' + account.username + '.');
+    } catch (e) {
+        msg(e.message, 'error');
+    }
+}
+function deleteAccountFromUI(username) {
+    const accounts = getLocalAccounts();
+    const target = findAccount(accounts, username);
+    if (!target) {
+        msg('Không tìm thấy tài khoản cần xóa.', 'error');
+        return;
+    }
+    if (target.username.toLowerCase() === (state.auth?.username || '').toLowerCase()) {
+        msg('Không thể xóa tài khoản đang đăng nhập.', 'error');
+        return;
+    }
+    if (accounts.length <= 1) {
+        msg('Phải giữ lại ít nhất một tài khoản trên máy.', 'error');
+        return;
+    }
+    if (!confirm(`Xóa tài khoản "${target.username}" khỏi máy tính này?`))
+        return;
+    saveLocalAccounts(accounts.filter(item => item.username.toLowerCase() !== target.username.toLowerCase()));
+    if ((localStorage.getItem(LOCAL_LAST_USER_KEY) || '').toLowerCase() === target.username.toLowerCase()) {
+        localStorage.setItem(LOCAL_LAST_USER_KEY, state.auth?.username || '');
+    }
+    renderAccountManager();
+    msg('Đã xóa tài khoản ' + target.username + '.');
 }
 async function submitChangePassword(event) {
     event.preventDefault();
@@ -1098,9 +1289,10 @@ async function submitChangePassword(event) {
         msg('Mật khẩu mới cần ít nhất 10 ký tự.', 'error');
         return;
     }
-    const account = getLocalAccount();
+    const accounts = getLocalAccounts();
+    const account = findAccount(accounts, state.auth?.username);
     if (!account) {
-        msg('Không tìm thấy tài khoản trên máy này.', 'error');
+        msg('Không tìm thấy tài khoản đang đăng nhập trên máy này.', 'error');
         return;
     }
     const oldHash = await hashPassword(old_password, account.salt);
@@ -1108,16 +1300,14 @@ async function submitChangePassword(event) {
         msg('Mật khẩu hiện tại không đúng.', 'error');
         return;
     }
-    const newSaltBytes = crypto?.getRandomValues
-        ? crypto.getRandomValues(new Uint8Array(16))
-        : Uint8Array.from(Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));
-    account.salt = toBase64(newSaltBytes);
+    account.salt = createSalt();
     account.passwordHash = await hashPassword(new_password, account.salt);
-    localStorage.setItem(LOCAL_AUTH_KEY, JSON.stringify(account));
+    account.isDefaultPassword = false;
+    saveLocalAccounts(accounts);
     sessionStorage.removeItem(LOCAL_SESSION_KEY);
     $('changePasswordForm').reset();
     msg('Đổi mật khẩu thành công. Vui lòng đăng nhập lại.');
-    showAuth(false);
+    showAuth('login');
 }
 async function init() {
     const now = new Date();
@@ -1132,23 +1322,28 @@ async function init() {
         year: 'numeric'
     });
     setupEvents();
-    const account = getLocalAccount();
+    const accounts = await ensureDefaultAdminAccount();
     let session = null;
     try {
         session = JSON.parse(sessionStorage.getItem(LOCAL_SESSION_KEY));
     } catch (_) {
         session = null;
     }
-    if (session?.username && account?.username === session.username) {
+    const sessionAccount = session?.username ? findAccount(accounts, session.username) : null;
+    if (sessionAccount) {
         try {
-            await startAuthorized({ username: session.username, csrf: '' });
+            await startAuthorized({
+                username: sessionAccount.username,
+                displayName: sessionAccount.displayName,
+                csrf: ''
+            });
         } catch (error) {
-            showAuth(false);
+            showAuth('login');
             $('authError').textContent = error.message;
             $('authError').hidden = false;
         }
     } else {
-        showAuth(!account);
+        showAuth('login');
     }
 }
 document.addEventListener('DOMContentLoaded', init);
